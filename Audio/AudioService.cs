@@ -116,7 +116,7 @@ internal sealed partial class AudioService
         return list;
     }
 
-    static OutputInfo Describe(string id, string desc, string iface, uint formFactor, bool isDefault)
+    internal static OutputInfo Describe(string id, string desc, string iface, uint formFactor, bool isDefault)
     {
         string cleanIface = LeadingIndex().Replace(iface, "").Trim();
         string all = desc + " " + cleanIface;
@@ -126,7 +126,8 @@ internal sealed partial class AudioService
             : OutputKind.Speakers;
         bool genericDesc = GenericWords().IsMatch(desc) || desc.Length == 0;
         string name = kind == OutputKind.Monitor && !genericDesc ? desc : genericDesc ? cleanIface : desc;
-        name = name.Replace("Gaming Headset", "").Replace("Logitech ", "").Trim();
+        // Windows numbers identical devices ("1 - DELL U2419H"); the number means nothing to the user.
+        name = LeadingIndex().Replace(name, "").Replace("Gaming Headset", "").Replace("Logitech ", "").Trim();
         if (name.Length == 0) name = desc;
         string title = Loc.T(kind switch
         {

@@ -85,11 +85,27 @@ internal static class Probe
             Line($"SetDefault to the current device: {(ok ? "OK" : "FAIL")}, same device: {audio.DefaultId == def}");
         }
         catch (Exception ex) { Line("ERROR: " + ex); }
+        try { OutputNameTest(Line); }
+        catch (Exception ex) { Line("ERROR in output names: " + ex); }
         try { HistoryTest(Line); }
         catch (Exception ex) { Line("ERROR in history: " + ex); }
         try { LanguageTest(Line); }
         catch (Exception ex) { Line("ERROR in languages: " + ex); }
         File.WriteAllText(outPath, sb.ToString(), Encoding.UTF8);
+
+        static void OutputNameTest(Action<string> line)
+        {
+            void Check(string desc, string iface, uint formFactor, OutputKind kind, string name)
+            {
+                var o = AudioService.Describe("test", desc, iface, formFactor, false);
+                bool ok = o.Kind == kind && o.Name == name;
+                line($"output name: \"{desc}\" + \"{iface}\" → {o.Kind} \"{o.Name}\" → {(ok ? "OK" : "FAIL")}");
+            }
+            Check("1 - DELL U2419H", "AMD High Definition Audio Device", 9, OutputKind.Monitor, "DELL U2419H");
+            Check("LS24AG30x", "AMD High Definition Audio Device", 9, OutputKind.Monitor, "LS24AG30x");
+            Check("Speakers", "Realtek(R) Audio", 1, OutputKind.Speakers, "Realtek(R) Audio");
+            Check("Headphones", "2 - JBL TUNE520BT", 3, OutputKind.Headphones, "JBL TUNE520BT");
+        }
 
         static float ReadSystemVolume() => new AudioService().RefreshSessions().First(g => g.IsSystem).Volume;
         static bool ReadSystemMute() => new AudioService().RefreshSessions().First(g => g.IsSystem).Muted;
@@ -264,6 +280,22 @@ internal static class Probe
             vm.CollapseAll();
             vm.ShowSettings = true;
             Save(w, Named("-settings"));
+            // Fourth and fifth frames: many outputs (a PC with five of them), built from raw Windows names.
+            vm.ShowSettings = false;
+            static OutputInfo Fake(int i, string desc, string iface, uint formFactor, bool isDefault = false) =>
+                AudioService.Describe($"demo:{i}", desc, iface, formFactor, isDefault);
+            var many = new List<OutputInfo>
+            {
+                Fake(1, Loc.T("outHeadphones"), "JBL TUNE520BT", 3, true),
+                Fake(2, Loc.T("outSpeakers"), "Realtek(R) Audio", 1),
+                Fake(3, Loc.T("outSpeakers"), "Steam Streaming Speakers", 1),
+                Fake(4, Loc.T("outSpeakers"), "Synaptics HD Audio", 1),
+                Fake(5, "1 - DELL U2419H", "AMD High Definition Audio Device", 9),
+            };
+            vm.SetOutputs(many);
+            Save(w, Named("-outputs5"));
+            vm.SetOutputs(many.Take(3).ToList());
+            Save(w, Named("-outputs3"));
             w.Close();
 
             // The taskbar widget in three states.

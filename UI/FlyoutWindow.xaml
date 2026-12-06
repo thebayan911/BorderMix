@@ -398,12 +398,12 @@
                     <ItemsControl ItemsSource="{Binding Outputs}" Focusable="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <UniformGrid Rows="1" />
+                                <UniformGrid Columns="{Binding OutputColumns}" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Style="{StaticResource SegmentButton}"
+                                <Button Style="{StaticResource SegmentButton}" ToolTip="{Binding Name}"
                                         Command="{Binding DataContext.SelectOutput, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CommandParameter="{Binding}">
                                     <Grid>

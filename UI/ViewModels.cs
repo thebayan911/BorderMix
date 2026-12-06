@@ -509,14 +509,25 @@ internal sealed class FlyoutVm : Observable
         b.ShowDetails(_history.Get(b.Key), r);
     }
 
+    /// <summary>
+    /// Output tiles: one or two side by side; three or more in two columns, so each tile keeps room for its name.
+    /// </summary>
+    public int OutputColumns => Math.Clamp(Outputs.Count, 1, 2);
+
+    internal void SetOutputs(IReadOnlyList<OutputInfo> outs)
+    {
+        int before = Outputs.Count;
+        Sync(Outputs, outs, o => o.Id, v => v.Id, o => new OutputVm { Id = o.Id }, (vm, o) => vm.Update(o));
+        if (Outputs.Count != before) Raise(nameof(OutputColumns));
+    }
+
     /// <summary>Full refresh: devices, master volume, app list.</summary>
     public void RefreshAudio()
     {
         try
         {
             _audio.EnsureBound();
-            var outs = _audio.GetOutputs();
-            Sync(Outputs, outs, o => o.Id, v => v.Id, o => new OutputVm { Id = o.Id }, (vm, o) => vm.Update(o));
+            SetOutputs(_audio.GetOutputs());
 
             if ((DateTime.Now - _masterUserAt).TotalMilliseconds > 600)
             {

@@ -13,23 +13,23 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
       - name: Build
         run: dotnet build BorderMix.csproj -c Release
 
-      - name: Self-test (history, forecast, every language file)
+      - name: Self-test (output names, history, forecast, every language file)
         shell: pwsh
         run: |
           $exe = "bin/Release/net8.0-windows/BorderMix.exe"
           Start-Process $exe -ArgumentList "--selftest", "selftest.txt" -Wait
           Get-Content selftest.txt
-          # The audio part needs sound devices, which CI machines do not have; history and language checks must pass.
-          $bad = Select-String -Path selftest.txt -Pattern "^(history|lang|plural).*FAIL|ERROR in"
+          # The audio part needs sound devices, which CI machines do not have; output name, history and language checks must pass.
+          $bad = Select-String -Path selftest.txt -Pattern "^(history|lang|plural|output name).*FAIL|ERROR in"
           if ($bad) { $bad; exit 1 }
 
       - name: Publish
@@ -44,14 +44,14 @@ jobs:
           Compress-Archive out/standalone/BorderMix.exe "BorderMix-$v-win-x64.zip"
           Compress-Archive out/small/BorderMix.exe "BorderMix-$v-win-x64-needs-dotnet8.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: BorderMix
           path: BorderMix-*.zip
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: BorderMix-*.zip
           generate_release_notes: true
