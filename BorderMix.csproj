@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\BorderMix.ico</ApplicationIcon>
+    <!-- WFAC010: the manifest keeps per-monitor DPI awareness on purpose; WPF needs it there, not in WinForms code. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <AssemblyName>BorderMix</AssemblyName>
+    <RootNamespace>BorderMix</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>BorderMix</Product>
+    <Authors>Mykola Volovych</Authors>
+    <Description>Battery levels of wireless Logitech devices and a per-app volume mixer for the Windows tray</Description>
+    <Copyright>Copyright (c) 2026 Mykola Volovych</Copyright>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Reproducible builds: no local paths (user names) inside the published binaries. -->
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF and WinForms together: drop the WinForms global usings to avoid name clashes. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
+  </ItemGroup>
+
+</Project>

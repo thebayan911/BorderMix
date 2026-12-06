@@ -1,0 +1,597 @@
+<Window x:Class="BorderMix.UI.FlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:BorderMix.UI"
+        xmlns:l="clr-namespace:BorderMix"
+        Title="BorderMix" Width="372" SizeToContent="Height"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        Background="#161719" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Yu Gothic UI, Microsoft YaHei UI" Foreground="#ECECEE"
+        TextOptions.TextFormattingMode="Display">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" GlassFrameThickness="-1" ResizeBorderThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+        <FontFamily x:Key="Display">Segoe UI Variable Display, Segoe UI, Yu Gothic UI, Microsoft YaHei UI</FontFamily>
+        <BooleanToVisibilityConverter x:Key="Vis" />
+
+        <SolidColorBrush x:Key="Ink" Color="#ECECEE" />
+        <SolidColorBrush x:Key="Text2" Color="#A1A1A8" />
+        <SolidColorBrush x:Key="Text3" Color="#6E6F76" />
+        <SolidColorBrush x:Key="Surface" Color="#1F2023" />
+        <SolidColorBrush x:Key="Raised" Color="#2E2F34" />
+        <SolidColorBrush x:Key="Hover" Color="#24252A" />
+        <SolidColorBrush x:Key="Rule" Color="#232428" />
+        <!-- Theme colours: replaced from code when the theme changes, so always use DynamicResource. -->
+        <SolidColorBrush x:Key="AccentBrush" Color="#FF7A2E" />
+        <SolidColorBrush x:Key="ChargeBrush" Color="#8FD99B" />
+
+        <Style x:Key="Num" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Display}" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource Text3}" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <Style x:Key="Divider" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{StaticResource Rule}" />
+            <Setter Property="Margin" Value="0,14,0,14" />
+        </Style>
+
+        <Style x:Key="FlatButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Text2}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Raised}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Output switch segment: the selected one is raised, the rest are flat. -->
+        <Style x:Key="SegmentButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" CornerRadius="8" Background="Transparent" Padding="10,7">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsDefault}" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Raised}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A whole clickable row: a device (expands its details) or a settings link. -->
+        <Style x:Key="RowButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" CornerRadius="8" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Small switch: 24 h / 7 days, alert level. -->
+        <Style x:Key="MiniSeg" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource Text2}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Padding" Value="7,3" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Raised}" />
+                                <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ChoiceTray" TargetType="Border">
+            <Setter Property="Background" Value="#161719" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="Choices" TargetType="ItemsControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <Button Style="{StaticResource MiniSeg}" Command="{Binding Pick}">
+                            <TextBlock Text="{Binding Label}" />
+                        </Button>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DarkBox" TargetType="TextBox">
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="CaretBrush" Value="{StaticResource Ink}" />
+            <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="b" Background="#161719" CornerRadius="6" BorderThickness="1" BorderBrush="#2C2D32" Padding="5,3">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Colour theme: a dot in the theme's accent; the chosen one gets a ring. -->
+        <Style x:Key="Swatch" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Width="34" Height="34" Background="Transparent">
+                            <Ellipse x:Name="ring" Width="32" Height="32" Stroke="{Binding Swatch}" StrokeThickness="2" Opacity="0" />
+                            <Ellipse x:Name="dot" Width="22" Height="22" Fill="{Binding Swatch}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="dot" Property="Width" Value="24" />
+                                <Setter TargetName="dot" Property="Height" Value="24" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter TargetName="ring" Property="Opacity" Value="1" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A settings row with an on/off switch; the whole row toggles. -->
+        <Style x:Key="SwitchRow" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Margin" Value="-8,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="b" CornerRadius="8" Background="Transparent" Padding="8,0" Height="36">
+                            <Grid>
+                                <ContentPresenter VerticalAlignment="Center" Margin="0,0,50,0" />
+                                <Border x:Name="track" Width="36" Height="20" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        BorderThickness="1" BorderBrush="{StaticResource Text3}" Background="Transparent">
+                                    <Ellipse x:Name="knob" Width="10" Height="10" Fill="{StaticResource Text2}"
+                                             HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource Hover}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="track" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="knob" Property="Fill" Value="#161719" />
+                                <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right" />
+                                <Setter TargetName="knob" Property="Margin" Value="0,0,4,0" />
+                                <Setter TargetName="knob" Property="Width" Value="12" />
+                                <Setter TargetName="knob" Property="Height" Value="12" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="4" />
+            <Setter Property="MinWidth" Value="4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border CornerRadius="2" Background="#3A3B40" />
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Root" Background="#161719" Padding="18,12,18,16">
+        <StackPanel x:Name="Body">
+            <StackPanel.RenderTransform>
+                <TranslateTransform x:Name="Slide" />
+            </StackPanel.RenderTransform>
+
+            <!-- Header: title, and the gear that opens and closes the settings page. -->
+            <Grid Margin="0,0,-8,10">
+                <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource FlatButton}" Width="28" Height="28" Margin="-7,0,4,0" ToolTip="{l:Tr back}"
+                            Command="{Binding ToggleSettings}" Visibility="{Binding ShowSettings, Converter={StaticResource Vis}}">
+                        <TextBlock Text="&#xE72B;" FontFamily="{StaticResource Icons}" FontSize="12" />
+                    </Button>
+                    <TextBlock Text="{Binding HeaderTitle}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Style="{StaticResource FlatButton}" Width="30" Height="30" HorizontalAlignment="Right"
+                        ToolTip="{l:Tr settings}" Command="{Binding ToggleSettings}">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource Icons}" FontSize="13" />
+                </Button>
+            </Grid>
+
+            <!-- ============ Main page ============ -->
+            <StackPanel Visibility="{Binding ShowMain, Converter={StaticResource Vis}}">
+
+                <!-- Battery -->
+                <StackPanel Visibility="{Binding HasBatteries, Converter={StaticResource Vis}}">
+                    <TextBlock Text="{l:Tr sectionBattery}" Style="{StaticResource Section}" />
+                    <ItemsControl ItemsSource="{Binding Batteries}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <Button Style="{StaticResource RowButton}" Margin="-8,0" Padding="8,0" ToolTip="{Binding Hint}"
+                                            Command="{Binding DataContext.ToggleExpand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}">
+                                        <Grid Height="42">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="28" />
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="92" />
+                                                <ColumnDefinition Width="56" />
+                                                <ColumnDefinition Width="20" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" FontSize="15"
+                                                       Foreground="{StaticResource Text2}" VerticalAlignment="Center" Opacity="{Binding CardOpacity}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Opacity="{Binding CardOpacity}">
+                                                <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{StaticResource Text3}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding SubText}" FontSize="11" Foreground="{StaticResource Text3}"
+                                                           Visibility="{Binding HasSubText, Converter={StaticResource Vis}}" />
+                                            </StackPanel>
+                                            <ui:SegmentBar Grid.Column="2" Height="9" VerticalAlignment="Center" Opacity="{Binding CardOpacity}"
+                                                           Percent="{Binding Percent}" LitColor="{Binding SegmentColor}" />
+                                            <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        Opacity="{Binding CardOpacity}">
+                                                <TextBlock Text="&#xE945;" FontFamily="{StaticResource Icons}" FontSize="11" Margin="0,1,4,0"
+                                                           Foreground="{DynamicResource ChargeBrush}" VerticalAlignment="Center"
+                                                           Visibility="{Binding Charging, Converter={StaticResource Vis}}" />
+                                                <TextBlock Text="{Binding PercentText}" FontSize="15" Style="{StaticResource Num}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="4" Text="{Binding Chevron}" FontFamily="{StaticResource Icons}" FontSize="9"
+                                                       Foreground="{StaticResource Text3}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <!-- Device details: chart, numbers, name, alert level. -->
+                                    <Border Visibility="{Binding IsExpanded, Converter={StaticResource Vis}}" Background="{StaticResource Surface}"
+                                            CornerRadius="10" Padding="12,10,12,12" Margin="0,4,0,10">
+                                        <StackPanel>
+                                            <Grid>
+                                                <TextBlock Text="{l:Tr history}" FontSize="12" Foreground="{StaticResource Text3}" VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource ChoiceTray}">
+                                                    <ItemsControl Style="{StaticResource Choices}" ItemsSource="{Binding RangeOptions}" />
+                                                </Border>
+                                            </Grid>
+                                            <ui:HistoryChart Height="124" Margin="0,10,0,0" Points="{Binding History}" RangeHours="{Binding RangeHours}" />
+                                            <ItemsControl ItemsSource="{Binding Stats}" Margin="0,10,0,0" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Height="22">
+                                                            <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Text2}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding Value}" FontSize="12.5" Style="{StaticResource Num}"
+                                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Border Height="1" Background="#2C2D32" Margin="0,10,0,10" />
+                                            <Grid Height="28">
+                                                <TextBlock Text="{l:Tr name}" FontSize="12" Foreground="{StaticResource Text2}" VerticalAlignment="Center" />
+                                                <Grid Width="172" HorizontalAlignment="Right">
+                                                    <TextBox Style="{StaticResource DarkBox}" MaxLength="24" VerticalContentAlignment="Center"
+                                                             Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBlock Text="{Binding DefaultName}" IsHitTestVisible="False" FontSize="12.5" Margin="8,0,0,0"
+                                                               Foreground="{StaticResource Text3}" VerticalAlignment="Center"
+                                                               Visibility="{Binding NameEmpty, Converter={StaticResource Vis}}" />
+                                                </Grid>
+                                            </Grid>
+                                            <Grid Margin="0,8,0,0">
+                                                <TextBlock Text="{l:Tr notifyAt}" FontSize="12" Foreground="{StaticResource Text2}" VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource ChoiceTray}">
+                                                    <ItemsControl Style="{StaticResource Choices}" ItemsSource="{Binding ThresholdOptions}" />
+                                                </Border>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Style="{StaticResource Divider}" />
+                </StackPanel>
+
+                <!-- Output -->
+                <TextBlock Text="{l:Tr sectionOutput}" Style="{StaticResource Section}" />
+                <Border Background="{StaticResource Surface}" CornerRadius="10" Padding="3">
+                    <ItemsControl ItemsSource="{Binding Outputs}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource SegmentButton}"
+                                        Command="{Binding DataContext.SelectOutput, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Icons}" FontSize="16" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource Text3}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDefault}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" FontSize="12.5" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource Text2}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDefault}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{StaticResource Text3}" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <!-- Master volume -->
+                <Grid Margin="-6,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition />
+                        <ColumnDefinition Width="44" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource FlatButton}" Width="34" Height="34" Foreground="{StaticResource Ink}"
+                            ToolTip="{l:Tr muteTip}" Command="{Binding ToggleMasterMute}">
+                        <TextBlock Text="{Binding MasterGlyph}" FontFamily="{StaticResource Icons}" FontSize="16" />
+                    </Button>
+                    <!-- Track from x=54 (same as the app names) to the 44 px number column, like the app sliders. -->
+                    <ui:VolumeBar Grid.Column="1" Height="30" Margin="-6,0,0,0" TrackHeight="5" ThumbHeight="13" ShowTicks="True"
+                                  Value="{Binding MasterVolume}" Peak="{Binding MasterPeak}" IsMuted="{Binding MasterMuted}" />
+                    <TextBlock Grid.Column="2" Text="{Binding MasterPercent}" FontSize="20" FontWeight="Light"
+                               Style="{StaticResource Num}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+
+                <Border Style="{StaticResource Divider}" />
+
+                <!-- Apps -->
+                <TextBlock Text="{l:Tr sectionApps}" Style="{StaticResource Section}" />
+                <TextBlock Text="{l:Tr noApps}" FontSize="12" Foreground="{StaticResource Text3}"
+                           Margin="0,0,0,4" Visibility="{Binding NoApps, Converter={StaticResource Vis}}" />
+                <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding Apps}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="46" Margin="-5,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Style="{StaticResource FlatButton}" Width="32" Height="32" VerticalAlignment="Center"
+                                            ToolTip="{l:Tr appMuteTip}"
+                                            Command="{Binding DataContext.ToggleAppMute, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}">
+                                        <Grid Width="22" Height="22">
+                                            <Image Source="{Binding Icon}" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality"
+                                                   Visibility="{Binding HasIcon, Converter={StaticResource Vis}}">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Muted}" Value="True">
+                                                                <Setter Property="Opacity" Value="0.3" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
+                                            </Image>
+                                            <TextBlock Text="&#xE7F5;" FontFamily="{StaticResource Icons}" FontSize="15"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Text2}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <Border Width="13" Height="13" CornerRadius="7" Background="#161719"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4"
+                                                    Visibility="{Binding Muted, Converter={StaticResource Vis}}">
+                                                <TextBlock Text="&#xE74F;" FontFamily="{StaticResource Icons}" FontSize="8"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+                                    <Grid Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <!-- Number column = the master volume's: every slider ends at the same x. -->
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition />
+                                            <ColumnDefinition Width="44" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.ColumnSpan="2" Text="{Binding Name}" FontSize="12.5" Foreground="{StaticResource Text2}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <ui:VolumeBar Grid.Row="1" Height="18" Margin="-12,3,0,0" TrackHeight="4" ThumbHeight="11"
+                                                      Value="{Binding Volume}" Peak="{Binding Peak}" IsMuted="{Binding Muted}" />
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PercentText}" FontSize="12.5"
+                                                   Foreground="{StaticResource Text3}" Style="{StaticResource Num}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,3,0,0" />
+                                    </Grid>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+
+            <!-- ============ Settings page ============ -->
+            <StackPanel Visibility="{Binding ShowSettings, Converter={StaticResource Vis}}">
+                <Grid>
+                    <TextBlock Text="{l:Tr sectionColor}" Style="{StaticResource Section}" />
+                    <TextBlock Text="{Binding ThemeName}" FontSize="12" Foreground="{StaticResource Text2}" HorizontalAlignment="Right" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Themes}" Focusable="False" Margin="-6,0,-6,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Swatch}" Command="{Binding Pick}" ToolTip="{Binding Label}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Style="{StaticResource Divider}" />
+
+                <TextBlock Text="{l:Tr menuLanguage}" Style="{StaticResource Section}" />
+                <ItemsControl ItemsSource="{Binding Languages}" Focusable="False" Margin="-1,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="3" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource MiniSeg}" Command="{Binding Pick}" FontSize="12" Padding="6,5" Margin="1">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Style="{StaticResource Divider}" />
+
+                <ToggleButton Style="{StaticResource SwitchRow}" IsChecked="{Binding AutostartOn}" Content="{l:Tr menuAutostart}" />
+                <ToggleButton Style="{StaticResource SwitchRow}" IsChecked="{Binding WidgetOn}" Content="{l:Tr menuWidget}" />
+                <Button Style="{StaticResource RowButton}" Margin="-8,0" Padding="8,0" Command="{Binding OpenSoundSettings}">
+                    <Grid Height="36">
+                        <TextBlock Text="{l:Tr menuSound}" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,30,0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{StaticResource Text3}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    </Grid>
+                </Button>
+
+                <TextBlock Text="{Binding VersionText}" FontSize="11" Foreground="{StaticResource Text3}" Margin="0,12,0,0" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
