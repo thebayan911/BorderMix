@@ -2,7 +2,8 @@ using BorderMix.Hid;
 
 namespace BorderMix.Battery;
 
-public enum DeviceKind { Mouse, Keyboard, Headset, Other }
+// Saved as numbers in state.json: add new kinds at the end only.
+public enum DeviceKind { Mouse, Keyboard, Headset, Other, Gamepad }
 
 /// <summary>One charge reading. Percent = -1 if the level is unknown. Online = false: the device does not respond now.</summary>
 public sealed record BatteryReading(string Key, string Name, DeviceKind Kind, int Percent, bool Charging, bool Online, DateTime Time, string? Hint = null);
@@ -92,44 +93,55 @@ internal sealed class HidppLink : IDisposable
     }
 }
 
-/// <summary>Logitech mice and keyboards on a receiver or connected directly, via HID++ 2.0.</summary>
+/// <summary>
+/// Logitech devices via HID++ 2.0: mice and keyboards on a receiver (Lightspeed, Unifying, Bolt: every paired slot),
+/// devices on a cable or Bluetooth, and G headsets on their own dongle (G533, G633, G733, G933, G935, PRO X, ...),
+/// which use the long report on vendor page FF43.
+/// </summary>
 internal static class LogitechHidpp
 {
-    // Last index where a device was found, so the next poll does not scan all slots.
-    static readonly Dictionary<string, byte> LastIndex = new();
-
     public static List<BatteryReading> Poll(List<HidCollection> all, Action<string>? log = null)
     {
         var result = new List<BatteryReading>();
         var shorts = all.Where(c => c.Vid == 0x046D && c.UsagePage == 0xFF00 && c.Usage == 0x0001 && c.OutLen == 7).ToList();
-        var longs = all.Where(c => c.Vid == 0x046D && c.UsagePage == 0xFF00 && c.Usage == 0x0002 && c.OutLen == 20).ToList();
+        // G535 (0AC4) speaks HID++ long reports through its consumer-control collection, which may be longer than 20 bytes.
+        var longs = all.Where(c => c.Vid == 0x046D && (c.OutLen == 20 &&
+            ((c.UsagePage == 0xFF00 && c.Usage == 0x0002) || c.UsagePage == 0xFF43)
+            || c.Pid == 0x0AC4 && c.UsagePage == 0x000C && c.OutLen >= 20)).ToList();
 
         foreach (var group in shorts.Concat(longs).GroupBy(c => PhysicalKey(c.Path)))
         {
             var s = group.FirstOrDefault(c => c.OutLen == 7);
-            var l = group.FirstOrDefault(c => c.OutLen == 20);
+            var l = group.FirstOrDefault(c => c.OutLen >= 20);
             using var link = new HidppLink(s, l);
             if (!link.Ok) { log?.Invoke($"HID++ {group.Key}: failed to open"); continue; }
 
             var pid = (s ?? l)!.Pid;
-            var order = new List<byte> { 0xFF, 1, 2, 3, 4, 5, 6 };
-            if (LastIndex.TryGetValue(group.Key, out var known)) { order.Remove(known); order.Insert(0, known); }
-
-            foreach (byte idx in order)
+            // Index 0xFF is the device itself (cable, Bluetooth, headset dongle). A receiver answers it with
+            // a HID++ 1.0 error instead; then its paired devices sit in slots 1 to 6. Empty slots answer
+            // with an error at once, so checking all six takes about 0.2 s.
+            int self = Ping(link, pid, 0xFF, 400, out byte err, log);
+            if (self >= 2)
             {
-                long t0 = Environment.TickCount64;
-                int proto = link.Ping(idx, idx == 0xFF ? 400 : 1000, out byte err);
-                log?.Invoke($"HID++ {pid:X4} idx={idx:X2}: protocol={proto} error={err:X2} in {Environment.TickCount64 - t0} ms");
-                if (proto < 2) continue;
-
-                var reading = ReadBattery(link, idx, pid, log);
-                if (reading == null) continue;
-                LastIndex[group.Key] = idx;
-                result.Add(reading);
-                break; // one device per receiver for now: the first one found with a battery
+                if (ReadBattery(link, 0xFF, pid, log) is { } r) result.Add(r);
+                continue;
+            }
+            if (err == 0) continue; // no answer at all: not a HID++ device
+            for (byte idx = 1; idx <= 6; idx++)
+            {
+                if (Ping(link, pid, idx, 1000, out _, log) < 2) continue;
+                if (ReadBattery(link, idx, pid, log) is { } r) result.Add(r);
             }
         }
         return result;
+    }
+
+    static int Ping(HidppLink link, ushort pid, byte idx, int timeoutMs, out byte err, Action<string>? log)
+    {
+        long t0 = Environment.TickCount64;
+        int proto = link.Ping(idx, timeoutMs, out err);
+        log?.Invoke($"HID++ {pid:X4} idx={idx:X2}: protocol={proto} error={err:X2} in {Environment.TickCount64 - t0} ms");
+        return proto;
     }
 
     static BatteryReading? ReadBattery(HidppLink h, byte idx, ushort pid, Action<string>? log)
@@ -164,10 +176,27 @@ internal static class LogitechHidpp
             found = true;
             log?.Invoke($"  0x1001 @{f}: {mv} mV");
         }
+        // ADC_MEASUREMENT, used by G headsets: [millivolts hi][lo][flags]; flags bit 0 = valid, bit 1 = charging.
+        if (!found && (f = h.FeatureIndex(idx, 0x1F20)) != 0 && h.Call(idx, f, 0, [], out p) && p.Length >= 3)
+        {
+            int mv = (p[0] << 8) | p[1];
+            if ((p[2] & 1) != 0 && mv > 0)
+            {
+                percent = LiIonPercent(mv);
+                charging = (p[2] & 2) != 0;
+                found = true;
+            }
+            log?.Invoke($"  0x1F20 @{f}: {mv} mV flags={p[2]:X2}");
+        }
         if (!found) return null;
 
-        string name = ReadName(h, idx) ?? "Logitech mouse";
         var kind = ReadKind(h, idx);
+        string name = ReadName(h, idx) ?? kind switch
+        {
+            DeviceKind.Headset => "Logitech headset",
+            DeviceKind.Keyboard => "Logitech keyboard",
+            _ => "Logitech mouse",
+        };
         return new BatteryReading($"logi:{pid:X4}:{idx:X2}", name, kind, percent, charging, true, DateTime.Now);
     }
 
@@ -200,6 +229,7 @@ internal static class LogitechHidpp
             0 or 2 => DeviceKind.Keyboard,
             3 or 4 or 5 => DeviceKind.Mouse,
             8 => DeviceKind.Headset,
+            11 or 12 => DeviceKind.Gamepad,
             _ => DeviceKind.Other,
         };
     }

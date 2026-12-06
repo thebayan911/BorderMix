@@ -171,7 +171,7 @@ public sealed class BatteryVm : Observable
         _last = r;
         DefaultName = DeviceNames.Short(r.Name);
         Name = Settings.Name ?? DefaultName;
-        Glyph = r.Kind switch { DeviceKind.Headset => "\uE7F6", DeviceKind.Keyboard => "\uE765", _ => "\uE962" };
+        Glyph = DeviceGlyphs.For(r.Kind);
         Percent = r.Percent;
         PercentText = r.Percent >= 0 ? $"{r.Percent}%" : "—";
         Charging = r.Online && r.Charging;

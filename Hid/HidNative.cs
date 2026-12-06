@@ -50,6 +50,45 @@ internal static unsafe class HidNative
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     internal static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr sa, uint disposition, uint flags, IntPtr template);
 
+    [DllImport("hid.dll", SetLastError = true)] internal static extern bool HidD_SetFeature(SafeFileHandle h, byte[] buf, int len);
+    [DllImport("hid.dll", SetLastError = true)] internal static extern bool HidD_GetFeature(SafeFileHandle h, byte[] buf, int len);
+    [DllImport("hid.dll", SetLastError = true)] internal static extern bool HidD_GetInputReport(SafeFileHandle h, byte[] buf, int len);
+    [DllImport("hid.dll", SetLastError = true)] static extern bool HidD_GetProductString(SafeFileHandle h, byte[] buf, int len);
+
+    /// <summary>
+    /// A handle without read or write access. Enough for feature reports, also on mice and keyboards
+    /// that Windows keeps for itself.
+    /// </summary>
+    internal static SafeFileHandle OpenForFeatures(string path) =>
+        CreateFileW(path, 0, FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+
+    /// <summary>Sends a feature report, waits, then reads the feature report with the same id. null = failed.</summary>
+    internal static byte[]? FeatureExchange(SafeFileHandle h, byte[] request, int waitMs)
+    {
+        if (!HidD_SetFeature(h, request, request.Length)) return null;
+        if (waitMs > 0) Thread.Sleep(waitMs);
+        var reply = new byte[request.Length];
+        reply[0] = request[0];
+        return HidD_GetFeature(h, reply, reply.Length) ? reply : null;
+    }
+
+    /// <summary>USB interface number from the path ("...&amp;mi_03#..."), or null for devices with one interface.</summary>
+    internal static int? Interface(string path)
+    {
+        int i = path.IndexOf("&mi_", StringComparison.OrdinalIgnoreCase);
+        return i >= 0 && i + 6 <= path.Length && int.TryParse(path.AsSpan(i + 4, 2), System.Globalization.NumberStyles.HexNumber, null, out int n) ? n : null;
+    }
+
+    /// <summary>The USB product string, or "" if the device has none.</summary>
+    internal static string ProductName(string path)
+    {
+        using var h = OpenForFeatures(path);
+        if (h.IsInvalid) return "";
+        var buf = new byte[256];
+        if (!HidD_GetProductString(h, buf, buf.Length)) return "";
+        return System.Text.Encoding.Unicode.GetString(buf).Split('\0')[0].Trim();
+    }
+
     /// <summary>All HID collections with the given VID (0 = all).</summary>
     public static List<HidCollection> Enumerate(ushort vid = 0)
     {

@@ -278,7 +278,7 @@ internal sealed class TaskbarWidget : Window
         g.Children.Add(tb);
     }
 
-    static string Glyph(DeviceKind k) => k switch { DeviceKind.Headset => "", DeviceKind.Keyboard => "", _ => "" };
+    static string Glyph(DeviceKind k) => DeviceGlyphs.For(k);
 
     /// <summary>Places the widget on the taskbar, or hides it if the taskbar is not visible.</summary>
     void Place()

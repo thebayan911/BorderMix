@@ -18,19 +18,26 @@ internal static class Probe
         try
         {
             Line($"BorderMix probe {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-            var all = HidNative.Enumerate(0x046D);
-            Line($"--- Logitech HID collections: {all.Count}");
-            foreach (var c in all) Line(c.ToString());
+            var all = HidNative.Enumerate();
+            Line($"--- HID collections: {all.Count}");
+            foreach (var c in all.OrderBy(c => c.Vid).ThenBy(c => c.Pid)) Line($"{c} \"{HidNative.ProductName(c.Path)}\"");
 
-            Line("--- HID++ (receiver)");
-            long t = Environment.TickCount64;
-            foreach (var r in LogitechHidpp.Poll(all, Line)) Line($"=> {r}");
-            Line($"in {Environment.TickCount64 - t} ms");
-
-            Line("--- Centurion (G735)");
-            t = Environment.TickCount64;
-            foreach (var r in LogitechCenturion.Poll(all, Line)) Line($"=> {r}");
-            Line($"in {Environment.TickCount64 - t} ms");
+            var found = new List<BatteryReading>();
+            foreach (var (name, poll) in BatteryService.Sources)
+            {
+                Line($"--- {name}");
+                long t = Environment.TickCount64;
+                try
+                {
+                    var list = poll(all, Line);
+                    foreach (var r in list) Line($"=> {r}");
+                    found.AddRange(list);
+                }
+                catch (Exception ex) { Line("ERROR: " + ex.Message); }
+                Line($"in {Environment.TickCount64 - t} ms");
+            }
+            Line("--- After removing duplicates");
+            foreach (var r in BatteryService.Dedupe(found)) Line($"=> {r.Key} {r.Name} {r.Kind} {r.Percent}% charging={r.Charging} online={r.Online}");
 
             Line("--- Audio");
             var audio = new AudioService();
@@ -87,6 +94,8 @@ internal static class Probe
         catch (Exception ex) { Line("ERROR: " + ex); }
         try { OutputNameTest(Line); }
         catch (Exception ex) { Line("ERROR in output names: " + ex); }
+        try { DecodeTest(Line); }
+        catch (Exception ex) { Line("ERROR in decoders: " + ex); }
         try { HistoryTest(Line); }
         catch (Exception ex) { Line("ERROR in history: " + ex); }
         try { LanguageTest(Line); }
@@ -109,6 +118,50 @@ internal static class Probe
 
         static float ReadSystemVolume() => new AudioService().RefreshSessions().First(g => g.IsSystem).Volume;
         static bool ReadSystemMute() => new AudioService().RefreshSessions().First(g => g.IsSystem).Muted;
+    }
+
+    /// <summary>Battery protocol pieces that need no device: request bytes, checksums, status decoding.</summary>
+    static void DecodeTest(Action<string> line)
+    {
+        void Check(string what, bool ok, string got) => line($"decode: {what} → {(ok ? "OK" : "FAIL")} ({got})");
+
+        var rz = Battery.Razer.Request(0x1F, 0x80);
+        Check("Razer battery request", rz.Length == 91 && rz[2] == 0x1F && rz[6] == 0x02 && rz[7] == 0x07 && rz[8] == 0x80 && rz[89] == 0x85,
+            $"tx {rz[2]:X2} crc {rz[89]:X2}");
+
+        var pl = Battery.PulsarMice.Request(0x04);
+        Check("Pulsar power request", pl.Length == 17 && pl[0] == 0x08 && pl[1] == 0x04 && pl[16] == 0x49, $"sum byte {pl[16]:X2}");
+
+        Check("DualShock 4 on battery 5/10", Battery.SonyPads.DualShock(0x05) == (55, false), $"{Battery.SonyPads.DualShock(0x05)}");
+        Check("DualShock 4 charging 3/10", Battery.SonyPads.DualShock(0x13) == (35, true), $"{Battery.SonyPads.DualShock(0x13)}");
+        Check("DualShock 4 full on cable", Battery.SonyPads.DualShock(0x1B) == (100, false), $"{Battery.SonyPads.DualShock(0x1B)}");
+        Check("DualSense on battery 8/10", Battery.SonyPads.DualSense(0x08) == (85, false), $"{Battery.SonyPads.DualSense(0x08)}");
+        Check("DualSense charging 5/10", Battery.SonyPads.DualSense(0x15) == (55, true), $"{Battery.SonyPads.DualSense(0x15)}");
+        Check("DualSense full", Battery.SonyPads.DualSense(0x2A) == (100, false), $"{Battery.SonyPads.DualSense(0x2A)}");
+        Check("DualSense unknown state", Battery.SonyPads.DualSense(0xF0).Item1 == null, $"{Battery.SonyPads.DualSense(0xF0)}");
+
+        string? a1 = Battery.BluetoothBattery.Address(@"BTHENUM\{0000110b-0000-1000-8000-00805f9b34fb}_VID&0001005d_PID&a00a\7&2d9f1d4&0&a0b1c2d3e4f5_C00000000");
+        Check("Bluetooth address, classic", a1 == "A0B1C2D3E4F5", a1 ?? "none");
+        string? a2 = Battery.BluetoothBattery.Address(@"BTHLEDEVICE\{00002a19-0000-1000-8000-00805f9b34fb}_DEV_VID&02045e_PID&0b13_REV&0509_C1D2E3F4A5B6\8&1a2b3c4d&0&0019");
+        Check("Bluetooth address, LE", a2 == "C1D2E3F4A5B6", a2 ?? "none");
+
+        Check("class 240404 = headset", Battery.BluetoothBattery.KindFromClass(0x240404) == Battery.DeviceKind.Headset, $"{Battery.BluetoothBattery.KindFromClass(0x240404)}");
+        Check("class 002580 = mouse", Battery.BluetoothBattery.KindFromClass(0x002580) == Battery.DeviceKind.Mouse, $"{Battery.BluetoothBattery.KindFromClass(0x002580)}");
+        Check("class 002540 = keyboard", Battery.BluetoothBattery.KindFromClass(0x002540) == Battery.DeviceKind.Keyboard, $"{Battery.BluetoothBattery.KindFromClass(0x002540)}");
+        Check("class 002508 = gamepad", Battery.BluetoothBattery.KindFromClass(0x002508) == Battery.DeviceKind.Gamepad, $"{Battery.BluetoothBattery.KindFromClass(0x002508)}");
+        Check("name \"MX Keys\" = keyboard", Battery.BluetoothBattery.KindFromName("MX Keys") == Battery.DeviceKind.Keyboard, $"{Battery.BluetoothBattery.KindFromName("MX Keys")}");
+        Check("name \"Xbox Wireless Controller\" = gamepad", Battery.BluetoothBattery.KindFromName("Xbox Wireless Controller") == Battery.DeviceKind.Gamepad,
+            $"{Battery.BluetoothBattery.KindFromName("Xbox Wireless Controller")}");
+
+        var dd = Battery.BatteryService.Dedupe(
+        [
+            new("lgs:1", "PRO X Wireless", Battery.DeviceKind.Headset, 80, false, true, DateTime.Now),
+            new("bt:A0B1C2D3E4F5", "PRO X Wireless", Battery.DeviceKind.Headset, 80, false, true, DateTime.Now),
+            new("bt:C1D2E3F4A5B6", "Xbox Wireless Controller", Battery.DeviceKind.Gamepad, 70, false, true, DateTime.Now),
+            new("xinput:0", "Xbox controller 1", Battery.DeviceKind.Gamepad, 60, false, true, DateTime.Now),
+        ]);
+        Check("duplicates removed", dd.Count == 2 && dd.Any(r => r.Key == "lgs:1") && dd.Any(r => r.Key == "bt:C1D2E3F4A5B6"),
+            string.Join(", ", dd.Select(r => r.Key)));
     }
 
     /// <summary>History and forecast on synthetic data: write, read back from disk, discharge rate, charging, texts.</summary>
@@ -296,6 +349,13 @@ internal static class Probe
             Save(w, Named("-outputs5"));
             vm.SetOutputs(many.Take(3).ToList());
             Save(w, Named("-outputs3"));
+            // Sixth frame: every kind of device the new sources can bring.
+            var pad = new BatteryReading("demo:pad", "DualSense", DeviceKind.Gamepad, 55, false, true, now);
+            var kb = new BatteryReading("demo:kb", "Razer BlackWidow V3 Pro", DeviceKind.Keyboard, 81, false, true, now);
+            var pen = new BatteryReading("demo:other", "Surface Pen", DeviceKind.Other, 40, false, true, now);
+            vm.UpdateBatteries([head, mouse, pad, kb, pen]);
+            vm.CollapseAll();
+            Save(w, Named("-devices"));
             w.Close();
 
             // The taskbar widget in three states.
@@ -304,6 +364,8 @@ internal static class Probe
                 [head, mouse],
                 [head with { Percent = 18 }, mouse with { Charging = false, Percent = 45 }],
                 [head with { Online = false }, mouse with { Charging = false }],
+                [head, mouse with { Charging = false }, new BatteryReading("demo:pad", "DualSense", DeviceKind.Gamepad, 55, false, true, now),
+                    new BatteryReading("demo:kb", "BlackWidow", DeviceKind.Keyboard, 81, false, true, now)],
             ];
             for (int i = 0; i < cases.Length; i++)
             {

@@ -29,7 +29,7 @@ jobs:
           Start-Process $exe -ArgumentList "--selftest", "selftest.txt" -Wait
           Get-Content selftest.txt
           # The audio part needs sound devices, which CI machines do not have; output name, history and language checks must pass.
-          $bad = Select-String -Path selftest.txt -Pattern "^(history|lang|plural|output name).*FAIL|ERROR in"
+          $bad = Select-String -Path selftest.txt -Pattern "^(history|lang|plural|output name|decode).*FAIL|ERROR in"
           if ($bad) { $bad; exit 1 }
 
       - name: Publish

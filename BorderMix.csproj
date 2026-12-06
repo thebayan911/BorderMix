@@ -14,10 +14,10 @@
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
     <AssemblyName>BorderMix</AssemblyName>
     <RootNamespace>BorderMix</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>BorderMix</Product>
     <Authors>Mykola Volovych</Authors>
-    <Description>Battery levels of wireless Logitech devices and a per-app volume mixer for the Windows tray</Description>
+    <Description>Battery levels of wireless headsets, mice, keyboards and gamepads and a per-app volume mixer for the Windows tray</Description>
     <Copyright>Copyright (c) 2026 Mykola Volovych</Copyright>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Reproducible builds: no local paths (user names) inside the published binaries. -->

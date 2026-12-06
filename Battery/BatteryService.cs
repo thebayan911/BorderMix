@@ -18,6 +18,36 @@ internal sealed class BatteryService
 
     public DateTime LastPoll { get; private set; } = DateTime.MinValue;
 
+    /// <summary>Every battery source, in order. A device's own protocol comes before Windows' Bluetooth level.</summary>
+    internal static readonly (string Name, Func<List<HidCollection>, Action<string>?, List<BatteryReading>> Poll)[] Sources =
+    [
+        ("Logitech HID++", LogitechHidpp.Poll),
+        ("Logitech G735 (Centurion)", LogitechCenturion.Poll),
+        ("Razer", Razer.Poll),
+        ("SteelSeries", SteelSeries.Poll),
+        ("HyperX, Corsair, FIFINE headsets", OtherHeadsets.Poll),
+        ("Pulsar, Kysona, VXE", PulsarMice.Poll),
+        ("Sony DualShock 4, DualSense", SonyPads.Poll),
+        ("Bluetooth (Windows)", (_, log) => BluetoothBattery.Poll(log)),
+        ("Xbox controllers (XInput)", (_, log) => XInputBattery.Poll(log)),
+    ];
+
+    /// <summary>
+    /// One device can come twice: through its own protocol and through the level Windows keeps for Bluetooth devices.
+    /// The Bluetooth copy is dropped when another source has a device with the same name; XInput's rough steps
+    /// are dropped when a Bluetooth Xbox controller already gives a percentage.
+    /// </summary>
+    internal static List<BatteryReading> Dedupe(List<BatteryReading> list)
+    {
+        static string Norm(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        static bool IsBt(BatteryReading r) => r.Key.StartsWith("bt:", StringComparison.Ordinal);
+        var own = list.Where(r => !IsBt(r)).Select(r => Norm(r.Name)).ToHashSet();
+        var result = list.Where(r => !IsBt(r) || !own.Contains(Norm(r.Name))).ToList();
+        if (result.Any(r => IsBt(r) && r.Online && r.Kind == DeviceKind.Gamepad && r.Name.Contains("Xbox", StringComparison.OrdinalIgnoreCase)))
+            result.RemoveAll(r => r.Key.StartsWith("xinput:", StringComparison.Ordinal));
+        return result;
+    }
+
     public event Action? Updated;
 
     public IReadOnlyList<BatteryReading> Current =>
@@ -32,12 +62,13 @@ internal sealed class BatteryService
             var found = await Task.Run(() =>
             {
                 var list = new List<BatteryReading>();
-                var all = HidNative.Enumerate(0x046D);
-                try { list.AddRange(LogitechHidpp.Poll(all)); }
-                catch (Exception ex) { Log.Write("HID++: " + ex.Message); }
-                try { list.AddRange(LogitechCenturion.Poll(all)); }
-                catch (Exception ex) { Log.Write("Centurion: " + ex.Message); }
-                return list;
+                var all = HidNative.Enumerate();
+                foreach (var (name, poll) in Sources)
+                {
+                    try { list.AddRange(poll(all, null)); }
+                    catch (Exception ex) { Log.Write($"{name}: {ex.Message}"); }
+                }
+                return Dedupe(list);
             });
             Merge(found);
             LastPoll = DateTime.Now;
