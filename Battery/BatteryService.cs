@@ -78,12 +78,13 @@ internal sealed class BatteryService
         return true;
     }
 
-    void Merge(List<BatteryReading> found)
+    internal void Merge(List<BatteryReading> found)
     {
         var seen = new HashSet<string>();
         foreach (var r in found)
         {
             seen.Add(r.Key);
+            if (r.OldKey != null) DropOldCopies(r, found);
             if (r.Online && r.Percent >= 0) _known[r.Key] = r;
             else if (_known.TryGetValue(r.Key, out var old)) _known[r.Key] = old with { Online = false, Hint = r.Hint };
             else _known[r.Key] = r;
@@ -94,5 +95,17 @@ internal sealed class BatteryService
             if (DateTime.Now - old.Time > TimeSpan.FromHours(12)) _known.Remove(key);
             else _known[key] = old with { Online = false, Hint = null };
         }
+    }
+
+    /// <summary>
+    /// Before 1.1.1 one Logitech mouse had two entries: "logi:pid:slot" for the receiver and another for the cable.
+    /// Once the mouse is known by its unit id, both saved entries go away.
+    /// </summary>
+    void DropOldCopies(BatteryReading r, List<BatteryReading> found)
+    {
+        foreach (var old in _known.Values.Where(k => k.Key == r.OldKey
+                     || k.Name == r.Name && k.Key.StartsWith("logi:", StringComparison.Ordinal)
+                        && !k.Key.StartsWith("logi:u:", StringComparison.Ordinal)).ToList())
+            if (found.All(x => x.Key != old.Key)) _known.Remove(old.Key);
     }
 }

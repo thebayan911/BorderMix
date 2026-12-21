@@ -77,6 +77,24 @@ internal sealed class HistoryStore
         catch (Exception ex) { Log.Write("history write: " + ex.Message); }
     }
 
+    /// <summary>The device has a new key: its old history joins the new one.</summary>
+    public void Rekey(string oldKey, string newKey)
+    {
+        string from = FileFor(oldKey), to = FileFor(newKey);
+        if (oldKey == newKey || !File.Exists(from)) return;
+        try
+        {
+            var all = Load(oldKey).Concat(Load(newKey)).GroupBy(p => p.Time).Select(g => g.First()).OrderBy(p => p.Time).ToList();
+            var tmp = to + ".tmp";
+            File.WriteAllLines(tmp, all.Select(Format), Encoding.UTF8);
+            File.Move(tmp, to, true);
+            _cache[newKey] = all;
+            _cache.Remove(oldKey);
+            File.Delete(from);
+        }
+        catch (Exception ex) { Log.Write("history rekey: " + ex.Message); }
+    }
+
     static string Format(HistoryPoint p) =>
         $"{p.Time.ToString(TimeFormat, CultureInfo.InvariantCulture)},{p.Percent},{(p.Charging ? 1 : 0)}";
 }

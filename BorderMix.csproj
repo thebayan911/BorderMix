@@ -14,7 +14,7 @@
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
     <AssemblyName>BorderMix</AssemblyName>
     <RootNamespace>BorderMix</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>BorderMix</Product>
     <Authors>Mykola Volovych</Authors>
     <Description>Battery levels of wireless headsets, mice, keyboards and gamepads and a per-app volume mixer for the Windows tray</Description>

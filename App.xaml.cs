@@ -203,7 +203,16 @@ public partial class App : Application
     {
         if (_battery == null) return;
         var list = _battery.Current;
-        foreach (var r in list) _history.Record(r);
+        foreach (var r in list)
+        {
+            if (r.OldKey is { } old)
+            {
+                _state.Rekey(old, r.Key);
+                _history.Rekey(old, r.Key);
+                if (_alerted.Remove(old, out int level)) _alerted.TryAdd(r.Key, level);
+            }
+            _history.Record(r);
+        }
         _vm?.UpdateBatteries(list);
         ShowCharge(list);
         _state.Readings = list.ToList();

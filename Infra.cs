@@ -75,6 +75,19 @@ internal sealed class AppState
         return s;
     }
 
+    /// <summary>The device has a new key: its name and threshold move there, unless the user already changed them under the new key.</summary>
+    public void Rekey(string oldKey, string newKey)
+    {
+        if (oldKey == newKey || !Devices.Remove(oldKey, out var old)) return;
+        if (!Devices.TryGetValue(newKey, out var now)) Devices[newKey] = old;
+        else if (now.Name == null && now.Threshold == new DeviceSettings().Threshold)
+        {
+            // Same object: the panel may already be bound to it.
+            now.Name = old.Name;
+            now.Threshold = old.Threshold;
+        }
+    }
+
     /// <summary>Display name: the custom one if set, otherwise the shortened name from the device.</summary>
     public string NameFor(BatteryReading r) =>
         Devices.TryGetValue(r.Key, out var s) && !string.IsNullOrWhiteSpace(s.Name) ? s.Name! : DeviceNames.Short(r.Name);

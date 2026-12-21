@@ -6,7 +6,11 @@ namespace BorderMix.Battery;
 public enum DeviceKind { Mouse, Keyboard, Headset, Other, Gamepad }
 
 /// <summary>One charge reading. Percent = -1 if the level is unknown. Online = false: the device does not respond now.</summary>
-public sealed record BatteryReading(string Key, string Name, DeviceKind Kind, int Percent, bool Charging, bool Online, DateTime Time, string? Hint = null);
+public sealed record BatteryReading(string Key, string Name, DeviceKind Kind, int Percent, bool Charging, bool Online, DateTime Time, string? Hint = null)
+{
+    /// <summary>Key that versions before 1.1.1 used for this device: its settings and history move to Key. null = the key did not change.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? OldKey { get; init; }
+}
 
 /// <summary>
 /// HID++ channel to a Logitech receiver (Lightspeed / Unifying / Bolt).
@@ -100,6 +104,9 @@ internal sealed class HidppLink : IDisposable
 /// </summary>
 internal static class LogitechHidpp
 {
+    /// <summary>Last unit key seen at a connection (old key + name), for polls where the device skips the unit id request.</summary>
+    static readonly Dictionary<string, string> UnitKeys = new();
+
     public static List<BatteryReading> Poll(List<HidCollection> all, Action<string>? log = null)
     {
         var result = new List<BatteryReading>();
@@ -133,7 +140,8 @@ internal static class LogitechHidpp
                 if (ReadBattery(link, idx, pid, log) is { } r) result.Add(r);
             }
         }
-        return result;
+        // A mouse on its cable can still answer through the receiver for a moment: keep one reading, the charging one.
+        return result.GroupBy(r => r.Key).Select(g => g.OrderByDescending(r => r.Charging).First()).ToList();
     }
 
     static int Ping(HidppLink link, ushort pid, byte idx, int timeoutMs, out byte err, Action<string>? log)
@@ -197,7 +205,29 @@ internal static class LogitechHidpp
             DeviceKind.Keyboard => "Logitech keyboard",
             _ => "Logitech mouse",
         };
-        return new BatteryReading($"logi:{pid:X4}:{idx:X2}", name, kind, percent, charging, true, DateTime.Now);
+        // The product id and slot differ between the receiver and the cable; the unit id is the same on both.
+        string oldKey = $"logi:{pid:X4}:{idx:X2}", place = oldKey + "|" + name;
+        string? key = ReadUnitKey(h, idx, log);
+        if (key != null) UnitKeys[place] = key;
+        else UnitKeys.TryGetValue(place, out key);
+        return new BatteryReading(key ?? oldKey, name, kind, percent, charging, true, DateTime.Now) { OldKey = key != null ? oldKey : null };
+    }
+
+    static string? ReadUnitKey(HidppLink h, byte idx, Action<string>? log)
+    {
+        byte f = h.FeatureIndex(idx, 0x0003); // DEVICE_INFORMATION
+        if (f == 0 || !h.Call(idx, f, 0, [], out var p)) return null;
+        var key = UnitKey(p);
+        log?.Invoke($"  0x0003 @{f}: {key ?? "no unit id"}");
+        return key;
+    }
+
+    /// <summary>DEVICE_INFORMATION reply: [entity count][unit id, 4 bytes][transports, 2][model ids, 6]... null = no usable unit id.</summary>
+    internal static string? UnitKey(byte[] p)
+    {
+        if (p.Length < 5) return null;
+        var id = Convert.ToHexString(p, 1, 4);
+        return id is "00000000" or "FFFFFFFF" ? null : "logi:u:" + id;
     }
 
     static string? ReadName(HidppLink h, byte idx)

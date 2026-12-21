@@ -160,6 +160,34 @@ internal static class Probe
             new("bt:C1D2E3F4A5B6", "Xbox Wireless Controller", Battery.DeviceKind.Gamepad, 70, false, true, DateTime.Now),
             new("xinput:0", "Xbox controller 1", Battery.DeviceKind.Gamepad, 60, false, true, DateTime.Now),
         ]);
+        // Logitech: one mouse on the receiver and on its cable = one entry; old entries, settings and history move over.
+        string? unit = Battery.LogitechHidpp.UnitKey([1, 0xA1, 0xB2, 0xC3, 0xD4, 0, 6, 0xC0, 0x9A, 0x40, 0xA9, 0, 0]);
+        Check("Logitech unit id", unit == "logi:u:A1B2C3D4", unit ?? "none");
+        Check("Logitech empty unit id", Battery.LogitechHidpp.UnitKey([1, 0, 0, 0, 0, 0, 6]) == null
+            && Battery.LogitechHidpp.UnitKey([1, 2]) == null, "none");
+        var at = DateTime.Now;
+        Battery.BatteryReading Mouse(string key, string? old, int pc, bool ch) =>
+            new(key, "PRO 2 LIGHTSPEED", Battery.DeviceKind.Mouse, pc, ch, true, at) { OldKey = old };
+        var bs = new Battery.BatteryService([Mouse("logi:C543:01", null, 84, false), Mouse("logi:C09A:FF", null, 91, true),
+            new("logi:C548:02", "MX Keys", Battery.DeviceKind.Keyboard, 50, false, true, at)]);
+        bs.Merge([Mouse("logi:u:A1B2C3D4", "logi:C543:01", 90, false)]);
+        Check("Logitech old copies removed", bs.Current.Count == 2 && bs.Current.Any(r => r.Key == "logi:u:A1B2C3D4" && r.Online)
+            && bs.Current.Any(r => r.Key == "logi:C548:02"), string.Join(", ", bs.Current.Select(r => r.Key)));
+        bs.Merge([Mouse("logi:u:A1B2C3D4", "logi:C09A:FF", 92, true)]);
+        Check("Logitech cable = same mouse", bs.Current.Count(r => r.Kind == Battery.DeviceKind.Mouse) == 1
+            && bs.Current.First(r => r.Kind == Battery.DeviceKind.Mouse) is { Percent: 92, Charging: true }, $"{bs.Current.Count} entries");
+
+        var st = new AppState { Devices = { ["logi:C543:01"] = new() { Name = "My mouse", Threshold = 10 }, ["logi:C09A:FF"] = new() } };
+        st.Rekey("logi:C09A:FF", "logi:u:1");
+        st.Rekey("logi:C543:01", "logi:u:1");
+        Check("settings follow the device", st.Devices.Count == 1 && st.Devices["logi:u:1"] is { Name: "My mouse", Threshold: 10 },
+            $"{st.Devices.Count} {st.Devices["logi:u:1"].Name} {st.Devices["logi:u:1"].Threshold}");
+        st.Devices["logi:C09A:FF"] = new() { Threshold = 40 };
+        st.Rekey("logi:C09A:FF", "logi:u:1");
+        Check("changed settings are kept", st.Devices["logi:u:1"].Threshold == 10, $"{st.Devices["logi:u:1"].Threshold}");
+        var json = System.Text.Json.JsonSerializer.Serialize(Mouse("logi:u:1", "logi:C543:01", 90, false));
+        Check("saved reading", !json.Contains("OldKey") && System.Text.Json.JsonSerializer.Deserialize<Battery.BatteryReading>(json) is { Key: "logi:u:1", Percent: 90 }, "round trip");
+
         Check("duplicates removed", dd.Count == 2 && dd.Any(r => r.Key == "lgs:1") && dd.Any(r => r.Key == "bt:C1D2E3F4A5B6"),
             string.Join(", ", dd.Select(r => r.Key)));
     }
@@ -218,6 +246,13 @@ internal static class Probe
                 $"{again.Count}");
             int lines = File.ReadAllLines(Path.Combine(dir, "t_1.csv")).Length;
             Check("old and broken lines removed from the file", lines == 3, $"{lines} lines");
+
+            store.Record(b with { Key = "t:2", Time = t0.AddMinutes(10), Percent = 60 });
+            store.Rekey("t:1", "t:2");
+            store.Rekey("t:1", "t:2");
+            var joined = new HistoryStore(dir).Get("t:2");
+            Check("history follows the device", joined.Count == 4 && joined[2].Percent == 60 && store.Get("t:2").Count == 4
+                && !File.Exists(Path.Combine(dir, "t_1.csv")), $"{joined.Count} points");
         }
         finally { try { Directory.Delete(dir, true); } catch { } }
 
